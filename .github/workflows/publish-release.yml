@@ -2,6 +2,10 @@ name: Sync GitHub release
 
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Published release tag to retry. Leave empty for the read-only Modrinth check.
+        type: string
   release:
     types: [published]
 
@@ -10,7 +14,7 @@ permissions:
 
 jobs:
   modrinth-preflight:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.release_tag == ''
     runs-on: ubuntu-latest
     steps:
       - name: Check Modrinth project and versions
@@ -35,19 +39,34 @@ jobs:
           PY
 
   assets:
-    if: github.event_name == 'release'
+    if: github.event_name == 'release' || inputs.release_tag != ''
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.assets.outputs.matrix }}
+      tag: ${{ steps.assets.outputs.tag }}
+      title: ${{ steps.assets.outputs.title }}
+      type: ${{ steps.assets.outputs.type }}
+      changelog: ${{ steps.assets.outputs.changelog }}
     steps:
       - id: assets
         name: Identify Minecraft release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RETRY_TAG: ${{ inputs.release_tag }}
         run: |
           python3 - <<'PY'
-          import json, os, re
+          import json, os, re, subprocess, urllib.parse, uuid
 
-          with open(os.environ["GITHUB_EVENT_PATH"]) as payload:
-              assets = json.load(payload)["release"]["assets"]
+          if os.environ["RETRY_TAG"]:
+              tag = urllib.parse.quote(os.environ["RETRY_TAG"], safe="")
+              repo = os.environ["GITHUB_REPOSITORY"]
+              release = json.loads(subprocess.check_output(["gh", "api", f"repos/{repo}/releases/tags/{tag}"]))
+          else:
+              with open(os.environ["GITHUB_EVENT_PATH"]) as payload:
+                  release = json.load(payload)["release"]
+          if release["draft"]:
+              raise SystemExit("The GitHub release must be published.")
+          assets = release["assets"]
 
           pattern = re.compile(
               r"customserverlist-(1\.(?:20\.[1-6]|21(?:\.1)?))-(forge|neoforge)-[0-9][0-9A-Za-z.+-]*\.jar"
@@ -71,6 +90,12 @@ jobs:
 
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
               print("matrix=" + json.dumps({"include": list(targets.values())}), file=output)
+              for key, value in {
+                  "tag": release["tag_name"], "title": release["name"] or release["tag_name"],
+                  "type": "beta" if release["prerelease"] else "release", "changelog": release["body"] or "",
+              }.items():
+                  delimiter = uuid.uuid4().hex
+                  print(f"{key}<<{delimiter}\n{value}\n{delimiter}", file=output)
           PY
 
   publish:
@@ -96,21 +121,40 @@ jobs:
       - name: Download the published JAR
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_TAG: ${{ needs.assets.outputs.tag }}
           ASSET: ${{ matrix.name }}
         run: gh release download --repo "$GITHUB_REPOSITORY" --pattern "$ASSET" --dir artifacts -- "$RELEASE_TAG"
-      - name: Publish to Modrinth and CurseForge
+      - name: Publish to CurseForge
+        env:
+          CURSEFORGE_ID: ${{ vars.CURSEFORGE_PROJECT_ID }}
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+          RELEASE_TITLE: ${{ needs.assets.outputs.title }}
+          RELEASE_TYPE: ${{ needs.assets.outputs.type }}
+          CHANGELOG: ${{ needs.assets.outputs.changelog }}
+          MINECRAFT: ${{ matrix.minecraft }}
+          LOADER: ${{ matrix.loader }}
+          JAVA_VERSION: ${{ matrix.java }}
+          ASSET: ${{ matrix.name }}
+        run: |
+          metadata=$(jq -cn --arg name "$RELEASE_TITLE ($MINECRAFT, $LOADER)" \
+            --arg notes "$CHANGELOG" --arg type "$RELEASE_TYPE" --arg game "$MINECRAFT" \
+            --arg loader "$LOADER" --arg java "$JAVA_VERSION" \
+            '{displayName:$name,changelog:$notes,changelogType:"markdown",releaseType:$type,
+              gameVersionNames:[$game,(if $loader == "forge" then "Forge" else "NeoForge" end),("Java " + $java),"Client"]}')
+          curl --silent --show-error --fail-with-body --max-time 90 \
+            -H "X-Api-Token: $CURSEFORGE_TOKEN" --form-string "metadata=$metadata" \
+            -F "file=@artifacts/$ASSET" \
+            "https://minecraft.curseforge.com/api/projects/$CURSEFORGE_ID/upload-file"
+      - name: Publish to Modrinth
         uses: Kir-Antipov/mc-publish@v3.3.0
         with:
           modrinth-id: ${{ vars.MODRINTH_PROJECT_ID }}
           modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
-          curseforge-id: ${{ vars.CURSEFORGE_PROJECT_ID }}
-          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
           files: artifacts/${{ matrix.name }}
-          name: ${{ github.event.release.name || github.event.release.tag_name }} (Minecraft ${{ matrix.minecraft }}, ${{ matrix.loader }})
-          version: ${{ github.event.release.tag_name }}+${{ matrix.minecraft }}.${{ matrix.loader }}
-          version-type: ${{ github.event.release.prerelease && 'beta' || 'release' }}
-          changelog: ${{ github.event.release.body }}
+          name: ${{ needs.assets.outputs.title }} (Minecraft ${{ matrix.minecraft }}, ${{ matrix.loader }})
+          version: ${{ needs.assets.outputs.tag }}+${{ matrix.minecraft }}.${{ matrix.loader }}
+          version-type: ${{ needs.assets.outputs.type }}
+          changelog: ${{ needs.assets.outputs.changelog }}
           game-versions: ${{ matrix.minecraft }}
           loaders: ${{ matrix.loader }}
           java: ${{ matrix.java }}
