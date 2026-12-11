@@ -3,8 +3,8 @@ package org.customserverlist.config;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParseException;
-import net.neoforged.fml.loading.FMLPaths;
 import org.customserverlist.CustomServerList;
+import org.customserverlist.ModEntrypoint;
 
 import java.io.IOException;
 import java.net.URI;
@@ -22,11 +22,30 @@ import java.util.Map;
 
 public final class EntryManager {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private static final Path DIRECTORY = FMLPaths.CONFIGDIR.get()
+    private static final Path DIRECTORY = ModEntrypoint.configDirectory()
             .resolve("customserverlist").resolve("entries");
     private static final Map<String, CustomEntry> ENTRIES = new LinkedHashMap<>();
 
     private EntryManager() {}
+
+    public static final class ValidationException extends IllegalArgumentException {
+        private final String translationKey;
+        private final String[] arguments;
+
+        private ValidationException(String key, String message, String... arguments) {
+            super(message.formatted((Object[]) arguments));
+            this.translationKey = "customserverlist.error." + key;
+            this.arguments = arguments;
+        }
+
+        public String translationKey() {
+            return translationKey;
+        }
+
+        public String[] arguments() {
+            return arguments.clone();
+        }
+    }
 
     public static Path directory() { return DIRECTORY; }
 
@@ -40,7 +59,7 @@ public final class EntryManager {
 
     private static void validateId(String id) {
         if (id == null || !id.matches("[a-z0-9_-]{1,64}")) {
-            throw new IllegalArgumentException("ID must contain 1-64 lowercase letters, digits, _ or -");
+            throw new ValidationException("id", "ID must contain 1-64 lowercase letters, digits, _ or -");
         }
     }
 
@@ -52,20 +71,20 @@ public final class EntryManager {
     private static void validate(CustomEntry entry) {
         if (entry == null) throw new IllegalArgumentException("Entry cannot be null");
         validateId(entry.id);
-        if (entry.name == null || entry.name.isBlank()) throw new IllegalArgumentException("Name cannot be empty");
+        if (entry.name == null || entry.name.isBlank()) throw new ValidationException("name", "Name cannot be empty");
         if (entry.display == null || !List.of("singleplayer", "multiplayer", "both").contains(entry.display)) {
-            throw new IllegalArgumentException("Invalid display value");
+            throw new ValidationException("display", "Invalid display value");
         }
         if (entry.action == null || !List.of("none", "open_url").contains(entry.action)) {
-            throw new IllegalArgumentException("Invalid action value");
+            throw new ValidationException("action", "Invalid action value");
         }
         if ("open_url".equals(entry.action)) {
             try {
                 URI uri = new URI(entry.url);
                 if (!("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme()))
-                        || uri.getHost() == null) throw new IllegalArgumentException("A valid HTTP(S) URL is required");
+                        || uri.getHost() == null) throw new ValidationException("url", "A valid HTTP(S) URL is required");
             } catch (URISyntaxException | NullPointerException e) {
-                throw new IllegalArgumentException("A valid HTTP(S) URL is required", e);
+                throw new ValidationException("url", "A valid HTTP(S) URL is required");
             }
         }
     }
@@ -112,7 +131,7 @@ public final class EntryManager {
     public static synchronized void add(CustomEntry entry) throws IOException {
         validate(entry);
         if (ENTRIES.containsKey(entry.id) || Files.exists(pathFor(entry.id))) {
-            throw new IllegalArgumentException("ID already exists: " + entry.id);
+            throw new ValidationException("duplicate", "ID already exists: %s", entry.id);
         }
         CustomEntry copy = entry.copy();
         write(copy);
@@ -122,8 +141,8 @@ public final class EntryManager {
     public static synchronized void update(CustomEntry entry) throws IOException {
         validate(entry);
         CustomEntry old = ENTRIES.get(entry.id);
-        if (old == null) throw new IllegalArgumentException("Entry not found: " + entry.id);
-        if (!old.allowEdit) throw new IllegalStateException("Editing is disabled for this entry");
+        if (old == null) throw new ValidationException("missing", "Entry not found: %s", entry.id);
+        if (!old.allowEdit) throw new ValidationException("locked", "Editing is disabled for this entry");
         CustomEntry copy = entry.copy();
         write(copy);
         ENTRIES.put(copy.id, copy);

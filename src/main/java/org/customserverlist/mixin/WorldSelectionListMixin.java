@@ -1,10 +1,6 @@
 package org.customserverlist.mixin;
 
-import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
-import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.navigation.CommonInputs;
-import net.minecraft.client.gui.components.ObjectSelectionList;
 import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
 import net.minecraft.client.gui.screens.worldselection.WorldSelectionList;
 import net.minecraft.world.level.storage.LevelSummary;
@@ -25,12 +21,14 @@ import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 
 @Mixin(WorldSelectionList.class)
-abstract class WorldSelectionListMixin extends ObjectSelectionList<WorldSelectionList.Entry> {
+abstract class WorldSelectionListMixin {
     @Shadow @Final private SelectWorldScreen screen;
     @Unique private List<CustomEntry> customserverlist$entries;
+    @Unique private boolean customserverlist$selectedBeforeFilter;
 
-    protected WorldSelectionListMixin(Minecraft minecraft, int width, int height, int y, int itemHeight) {
-        super(minecraft, width, height, y, itemHeight);
+    @Unique
+    private WorldSelectionList customserverlist$list() {
+        return (WorldSelectionList) (Object) this;
     }
 
     @Unique
@@ -62,26 +60,29 @@ abstract class WorldSelectionListMixin extends ObjectSelectionList<WorldSelectio
             }
             var row = new CustomEntryRow.World(entry, screen);
             if (entry.pinned) {
-                children().add(pinnedIndex++, row);
+                customserverlist$list().children().add(pinnedIndex++, row);
             } else {
-                addEntry(row);
+                customserverlist$list().children().add(row);
             }
         }
     }
 
-    @WrapMethod(method = "updateFilter")
-    private void customserverlist$resetPrimaryButtonOnFilter(String filter, Operation<Void> original) {
-        boolean selectedCustomEntry = getSelected() instanceof CustomEntryRow.World;
-        original.call(filter);
-        if (selectedCustomEntry && getSelected() == null) {
-            setFocused(null);
-            screen.updateButtonStatus(null);
+    @Inject(method = "updateFilter", at = @At("HEAD"))
+    private void customserverlist$rememberSelection(String filter, CallbackInfo ci) {
+        customserverlist$selectedBeforeFilter = customserverlist$list().getSelected() instanceof CustomEntryRow.World;
+    }
+
+    @Inject(method = "updateFilter", at = @At("TAIL"))
+    private void customserverlist$resetPrimaryButtonOnFilter(String filter, CallbackInfo ci) {
+        if (customserverlist$selectedBeforeFilter && customserverlist$list().getSelected() == null) {
+            customserverlist$list().setFocused(null);
+            customserverlist$list().setSelected(null);
         }
     }
 
     @Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true)
     private void customserverlist$openWithKeyboard(int key, int scanCode, int modifiers, CallbackInfoReturnable<Boolean> cir) {
-        if (CommonInputs.selected(key) && getSelected() instanceof CustomEntryRow.World entry) {
+        if (CommonInputs.selected(key) && customserverlist$list().getSelected() instanceof CustomEntryRow.World entry) {
             entry.row().open();
             cir.setReturnValue(true);
         }

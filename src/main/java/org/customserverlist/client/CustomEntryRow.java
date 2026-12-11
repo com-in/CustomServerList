@@ -23,7 +23,7 @@ import java.nio.file.Path;
 
 public final class CustomEntryRow {
     private static final ResourceLocation DEFAULT_ICON =
-            ResourceLocation.withDefaultNamespace("textures/misc/unknown_server.png");
+            ResourceLocation.tryParse("minecraft:textures/misc/unknown_server.png");
     public static final Component OPEN_LINK = Component.translatable("chat.link.open");
     private static int nextTextureId;
 
@@ -43,8 +43,18 @@ public final class CustomEntryRow {
 
     public void open() {
         if (canOpen()) {
-            ConfirmLinkScreen.confirmLinkNow(screen, entry.url, false);
+            confirmOpenLink(screen, entry.url);
         }
+    }
+
+    static void confirmOpenLink(Screen screen, String url) {
+        Minecraft minecraft = Minecraft.getInstance();
+        minecraft.setScreen(new ConfirmLinkScreen(confirmed -> {
+            if (confirmed) {
+                Util.getPlatform().openUri(url);
+            }
+            minecraft.setScreen(screen);
+        }, url, false));
     }
 
     private void click() {
@@ -105,8 +115,8 @@ public final class CustomEntryRow {
                 throw new IOException("Icon must be a 64x64 PNG");
             }
 
-            ResourceLocation texture = ResourceLocation.fromNamespaceAndPath(
-                    CustomServerList.MODID, "entry_icons/" + nextTextureId++);
+            ResourceLocation texture = ResourceLocation.tryParse(
+                    CustomServerList.MODID + ":entry_icons/" + nextTextureId++);
             Minecraft.getInstance().getTextureManager().register(texture, new DynamicTexture(image));
             return texture;
         } catch (IOException | IllegalArgumentException e) {
@@ -132,6 +142,11 @@ public final class CustomEntryRow {
 
         public CustomEntryRow row() {
             return row;
+        }
+
+        // Minecraft 1.20.1 and 1.20.2 use this hook when enabling world actions.
+        public boolean isSelectable() {
+            return row.canOpen();
         }
 
         @Override

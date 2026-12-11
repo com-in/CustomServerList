@@ -1,9 +1,5 @@
 package org.customserverlist.mixin;
 
-import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
-import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.components.ObjectSelectionList;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.gui.screens.multiplayer.ServerSelectionList;
 import org.customserverlist.client.CustomEntryRow;
@@ -19,19 +15,26 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import java.util.List;
 
 @Mixin(ServerSelectionList.class)
-abstract class ServerSelectionListMixin extends ObjectSelectionList<ServerSelectionList.Entry> {
+abstract class ServerSelectionListMixin {
     @Shadow @Final private JoinMultiplayerScreen screen;
     @Shadow @Final private ServerSelectionList.Entry lanHeader;
     @Unique private List<CustomEntryRow.Server> customserverlist$rows;
+    @Unique private ServerSelectionList.Entry customserverlist$previousSelection;
 
-    protected ServerSelectionListMixin(Minecraft minecraft, int width, int height, int y, int itemHeight) {
-        super(minecraft, width, height, y, itemHeight);
+    @Unique
+    private ServerSelectionList customserverlist$list() {
+        return (ServerSelectionList) (Object) this;
     }
 
-    @WrapMethod(method = "refreshEntries")
-    private void customserverlist$addEntries(Operation<Void> original) {
-        var previousSelection = getSelected();
-        original.call();
+    @Inject(method = "refreshEntries", at = @At("HEAD"))
+    private void customserverlist$rememberSelection(CallbackInfo ci) {
+        customserverlist$previousSelection = customserverlist$list().getSelected();
+    }
+
+    @Inject(method = "refreshEntries", at = @At("TAIL"))
+    private void customserverlist$addEntries(CallbackInfo ci) {
+        var previousSelection = customserverlist$previousSelection;
+        customserverlist$previousSelection = null;
         if (customserverlist$rows == null) {
             EntryManager.reloadForList();
             customserverlist$rows = EntryManager.forScreen("multiplayer").stream()
@@ -42,15 +45,16 @@ abstract class ServerSelectionListMixin extends ObjectSelectionList<ServerSelect
             return;
         }
 
+        ServerSelectionList list = customserverlist$list();
         int pinnedIndex = 0;
-        int lanIndex = children().indexOf(lanHeader);
+        int lanIndex = list.children().indexOf(lanHeader);
         for (CustomEntryRow.Server row : customserverlist$rows) {
-            children().add(row.pinned() ? pinnedIndex++ : lanIndex, row);
+            list.children().add(row.pinned() ? pinnedIndex++ : lanIndex, row);
             lanIndex++;
         }
-        clampScrollAmount();
+        list.setScrollAmount(list.getScrollAmount());
         if (previousSelection instanceof CustomEntryRow.Server) {
-            setSelected(previousSelection);
+            list.setSelected(previousSelection);
         }
     }
 

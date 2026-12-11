@@ -23,14 +23,16 @@ CustomServerList aims to let players and modpack creators add and manage custom 
 
 ## Compatibility
 
-| Component | Version |
-|---|---|
-| Minecraft | 1.21.1 |
-| Mod Loader | NeoForge 21.1.x |
-| Java | 21 |
-| Side | Client |
+| Minecraft | Loader | Java |
+|---|---|---|
+| 1.20.1 | Forge 47.4.x | 17 |
+| 1.20.2–1.20.4 | Matching NeoForge 20.2–20.4 | 17 |
+| 1.20.5–1.20.6 | Matching NeoForge 20.5–20.6 | 21 |
+| 1.21–1.21.1 | Matching NeoForge 21.0–21.1 | 21 |
 
-Support for other Minecraft versions and mod loaders is not currently planned.
+Install the client-side JAR named for your exact Minecraft version and loader.
+
+The configuration screens follow the game's language setting for English and Simplified Chinese.
 
 ## Configuration
 
@@ -105,7 +107,7 @@ In the world or server list, double-click an entry or select it and use the prim
 
 ### Requirements
 
-- JDK 21
+- JDK 21 to run Gradle, plus JDK 17 for targets through Minecraft 1.20.4
 - Git
 - A Java IDE, such as IntelliJ IDEA
 - Gradle (wrapper included in the project)
@@ -133,7 +135,25 @@ Build the mod:
 ./gradlew build
 ```
 
-Build artifacts will be generated in `build/libs/` after a successful build.
+The default target is Minecraft 1.21.1. Build another target with
+`./gradlew assemble -PtargetMinecraft=1.20.1` or on Windows
+`.\gradlew.bat assemble -PtargetMinecraft=1.20.1`. The default JAR goes in
+`build/libs/`. Other targets write to `build/<minecraft>/libs/`.
+For 1.20.2, 1.20.3, and 1.20.5, pass `--no-configuration-cache` when running
+the older NeoGradle toolchain. Use `-Pmod_version=<version>` to set the JAR's
+version for a release.
+
+### Publishing
+
+Before publishing a GitHub Release, attach the JARs using the name
+`customserverlist-<minecraft>-<loader>-<version>.jar`. The publish workflow uses
+the attached JARs and the GitHub release notes to create a corresponding version
+on Modrinth and CurseForge for each Minecraft version and loader. GitHub releases
+marked **Pre-release** sync as **Beta** on both platforms.
+
+Set the repository Actions variables `MODRINTH_PROJECT_ID` and
+`CURSEFORGE_PROJECT_ID` and the Actions secrets `MODRINTH_TOKEN` and
+`CURSEFORGE_TOKEN` before publishing.
 
 ### Run Development Client
 
@@ -159,7 +179,7 @@ Build artifacts will be generated in `build/libs/` after a successful build.
 - [x] Display custom entries in the multiplayer server list
 - [x] Custom entry icons
 - [ ] Improved editor layout and field descriptions
-- [ ] Localization support
+- [x] English and Simplified Chinese localization
 - [ ] Additional entry actions
 - [ ] Stable public release
 

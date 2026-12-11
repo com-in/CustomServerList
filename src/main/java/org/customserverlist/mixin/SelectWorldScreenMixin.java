@@ -3,7 +3,7 @@ package org.customserverlist.mixin;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
 import net.minecraft.client.gui.screens.worldselection.WorldSelectionList;
-import net.minecraft.world.level.storage.LevelSummary;
+import net.minecraft.network.chat.Component;
 import org.customserverlist.client.CustomEntryRow;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -16,6 +16,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class SelectWorldScreenMixin {
     @Shadow private WorldSelectionList list;
     @Shadow private Button selectButton;
+    @Shadow private Button renameButton;
+    @Shadow private Button deleteButton;
+    @Shadow private Button copyButton;
 
     @Inject(method = "init", at = @At("HEAD"))
     private void customserverlist$releaseReplacedIcons(CallbackInfo ci) {
@@ -41,10 +44,16 @@ abstract class SelectWorldScreenMixin {
     }
 
     @Inject(method = "updateButtonStatus", at = @At("TAIL"))
-    private void customserverlist$updatePrimaryButton(LevelSummary summary, CallbackInfo ci) {
+    private void customserverlist$updatePrimaryButton(CallbackInfo ci) {
         if (list.getSelected() instanceof CustomEntryRow.World entry) {
             selectButton.setMessage(CustomEntryRow.OPEN_LINK);
             selectButton.active = entry.row().canOpen();
+            renameButton.active = false;
+            deleteButton.active = false;
+            copyButton.active = false;
+        } else if (selectButton.getMessage() == CustomEntryRow.OPEN_LINK) {
+            // Older versions update the button's enabled state but keep its label.
+            selectButton.setMessage(Component.translatable("selectWorld.select"));
         }
     }
 }
