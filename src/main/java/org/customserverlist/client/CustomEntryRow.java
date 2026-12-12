@@ -11,6 +11,7 @@ import net.minecraft.client.gui.screens.multiplayer.ServerSelectionList;
 import net.minecraft.client.gui.screens.worldselection.WorldSelectionList;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
 import net.minecraft.resources.ResourceLocation;
 import org.customserverlist.CustomServerList;
 import org.customserverlist.config.CustomEntry;
@@ -32,7 +33,7 @@ public final class CustomEntryRow {
     private ResourceLocation icon;
     private long lastClick = -250L;
 
-    private CustomEntryRow(CustomEntry entry, Screen screen) {
+    CustomEntryRow(CustomEntry entry, Screen screen) {
         this.entry = entry;
         this.screen = screen;
     }
@@ -77,7 +78,7 @@ public final class CustomEntryRow {
         return line == null ? "" : line.replace('\r', ' ').replace('\n', ' ');
     }
 
-    private void render(GuiGraphics graphics, int x, int y, int width) {
+    void render(GuiGraphics graphics, int x, int y, int width) {
         if (icon == null) {
             icon = loadIcon();
         }
@@ -85,10 +86,10 @@ public final class CustomEntryRow {
 
         Font font = Minecraft.getInstance().font;
         int textWidth = width - 38;
-        graphics.drawString(font, font.plainSubstrByWidth(entry.name, textWidth), x + 35, y + 1, 0xFFFFFF);
-        graphics.drawString(font, font.plainSubstrByWidth(description(entry.descriptionLine1), textWidth),
+        graphics.drawString(font, font.getSplitter().formattedHeadByWidth(entry.name, textWidth, Style.EMPTY), x + 35, y + 1, 0xFFFFFF);
+        graphics.drawString(font, font.getSplitter().formattedHeadByWidth(description(entry.descriptionLine1), textWidth, Style.EMPTY),
                 x + 35, y + 12, 0xAAAAAA);
-        graphics.drawString(font, font.plainSubstrByWidth(description(entry.descriptionLine2), textWidth),
+        graphics.drawString(font, font.getSplitter().formattedHeadByWidth(description(entry.descriptionLine2), textWidth, Style.EMPTY),
                 x + 35, y + 21, 0xAAAAAA);
     }
 
@@ -99,12 +100,13 @@ public final class CustomEntryRow {
 
         try {
             Path directory = EntryManager.directory().toRealPath();
-            Path relative = Path.of(entry.icon);
+            Path relative = Path.of(entry.icon.trim());
             Path path = directory.resolve(relative).normalize();
-            if (relative.isAbsolute() || !path.startsWith(directory)
-                    || !path.toRealPath().startsWith(directory) || !Files.isRegularFile(path)) {
+            if (relative.isAbsolute() || !path.startsWith(directory)) {
                 throw new IOException("Icon must be a file inside the entries directory");
             }
+
+            if (!Files.isRegularFile(path) || !path.toRealPath().startsWith(directory)) return DEFAULT_ICON;
 
             NativeImage image;
             try (InputStream input = Files.newInputStream(path)) {
@@ -125,11 +127,11 @@ public final class CustomEntryRow {
         }
     }
 
-    private void close() {
+    void close() {
         if (icon != null && !DEFAULT_ICON.equals(icon)) {
             Minecraft.getInstance().getTextureManager().release(icon);
-            icon = null;
         }
+        icon = null;
         lastClick = -250L;
     }
 

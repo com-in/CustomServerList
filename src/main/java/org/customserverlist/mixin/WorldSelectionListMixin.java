@@ -1,5 +1,6 @@
 package org.customserverlist.mixin;
 
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.navigation.CommonInputs;
 import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
 import net.minecraft.client.gui.screens.worldselection.WorldSelectionList;
@@ -55,7 +56,7 @@ abstract class WorldSelectionListMixin {
         String query = filter.toLowerCase(Locale.ROOT);
         int pinnedIndex = 0;
         for (CustomEntry entry : customserverlist$entries()) {
-            if (!entry.name.toLowerCase(Locale.ROOT).contains(query) && !entry.id.contains(query)) {
+            if (!ChatFormatting.stripFormatting(entry.name).toLowerCase(Locale.ROOT).contains(query) && !entry.id.contains(query)) {
                 continue;
             }
             var row = new CustomEntryRow.World(entry, screen);

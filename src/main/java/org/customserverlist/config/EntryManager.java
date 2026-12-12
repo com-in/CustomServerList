@@ -1,5 +1,6 @@
 package org.customserverlist.config;
 
+import net.minecraft.ChatFormatting;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParseException;
@@ -71,7 +72,7 @@ public final class EntryManager {
     private static void validate(CustomEntry entry) {
         if (entry == null) throw new IllegalArgumentException("Entry cannot be null");
         validateId(entry.id);
-        if (entry.name == null || entry.name.isBlank()) throw new ValidationException("name", "Name cannot be empty");
+        if (entry.name == null || ChatFormatting.stripFormatting(entry.name).isBlank()) throw new ValidationException("name", "Name cannot be empty");
         if (entry.display == null || !List.of("singleplayer", "multiplayer", "both").contains(entry.display)) {
             throw new ValidationException("display", "Invalid display value");
         }

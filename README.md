@@ -178,7 +178,7 @@ Set the repository Actions variables `MODRINTH_PROJECT_ID` and
 - [x] Display custom entries in the singleplayer world list
 - [x] Display custom entries in the multiplayer server list
 - [x] Custom entry icons
-- [ ] Improved editor layout and field descriptions
+- [x] Improved editor layout and field descriptions
 - [x] English and Simplified Chinese localization
 - [ ] Additional entry actions
 - [ ] Stable public release
